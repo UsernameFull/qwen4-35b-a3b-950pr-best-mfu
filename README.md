@@ -15,7 +15,7 @@ This repository contains the source snapshot for the fastest implementation that
 | Maximum per-step relative loss difference from FSDPTraining | 0.058887% |
 | Peak physical HBM | 86,251 MiB, about 84.23 GiB |
 
-The acceptance limits were below 1% relative loss difference and at most 96 GiB HBM per device. The run completed 35 real optimizer updates. RSI's independent CPU check passed. The physical HBM sampler recorded 46 samples with no errors.
+The acceptance limits were below 1% relative loss difference and at most 96 GiB HBM per device. The run completed 35 real optimizer updates. RSI's independent CPU check passed. The physical HBM sampler recorded 46 samples with no errors. A repeat of the same frozen source measured 31,261.66 tokens/s and 19.2423% MFU, with maximum relative loss difference 0.063107% and physical HBM peak 86,453 MiB.
 
 The loss comparison uses the rank-0 step arrays from the FSDP reference and the candidate over steps 6 through 30. Every rank reported the same loss sequence. The benchmark used Qwen4-35B-A3B, sequence length 4096, global batch size 16, microbatch size 2, and 35 total updates. The MFU basis was 20,927,786,168 FLOPs per token and 425 TFLOP/s per device.
 

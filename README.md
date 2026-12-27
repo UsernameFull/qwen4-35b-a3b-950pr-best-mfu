@@ -10,23 +10,23 @@ This repository contains the source snapshot for the fastest implementation that
 | CANN | 9.2.2 |
 | Precision | BF16 |
 | Measured steps | 6–30, after skipping steps 1–5 |
-| Throughput | 30,820.98 tokens/s |
-| MFU | 18.9710% |
-| Maximum per-step relative loss difference from FSDPTraining | 0.073704% |
-| Peak physical HBM | 87,167 MiB, about 85.12 GiB |
+| Throughput | 31,307.22 tokens/s |
+| MFU | 19.2703% |
+| Maximum per-step relative loss difference from FSDPTraining | 0.058887% |
+| Peak physical HBM | 86,251 MiB, about 84.23 GiB |
 
-The acceptance limits were below 1% relative loss difference and at most 96 GiB HBM per device. A repeat of the same source measured 30,787.48 tokens/s and 18.9504% MFU. Its maximum per-step relative loss difference was 0.066837%.
+The acceptance limits were below 1% relative loss difference and at most 96 GiB HBM per device. The run completed 35 real optimizer updates. RSI's independent CPU check passed. The physical HBM sampler recorded 46 samples with no errors.
 
 The loss comparison uses the rank-0 step arrays from the FSDP reference and the candidate over steps 6 through 30. Every rank reported the same loss sequence. The benchmark used Qwen4-35B-A3B, sequence length 4096, global batch size 16, microbatch size 2, and 35 total updates. The MFU basis was 20,927,786,168 FLOPs per token and 425 TFLOP/s per device.
 
 ## Source provenance
 
-- RSI source fingerprint `6e912e2ae180d59416af52b9a2a5b608f15404092e039ec1906aa79c9d6a3f50`
-- Winning L4 run `weighted21_l4_holdout_retry.372303c8-66b8-47ae-9146-3403c7ced305`
-- Repeat L4 run `repeat.99651df0-33cf-4bfa-8d3b-ed943ac59f9a`
+- RSI source fingerprint `845427cd872118e07d63d682b20acd2d2796265d30a6abf8f7365f2e28e04247`
+- Winning L4 run `dense_rs_bf16_l2.d6785fc7-2be4-4a3f-ae18-38708afdbbfd`
+- Previous best before this change measured 30,820.98 tokens/s and 18.9710% MFU
 - The exact measured values are also recorded in [`benchmarks/verified-best.json`](benchmarks/verified-best.json)
 
-The implementation uses sharded dense optimization, asynchronous gradient reduction, a custom weighted AscendC collective path, and AscendC GDN kernels. `variant.json` records the full implementation choices used in the accepted run.
+The implementation uses sharded dense optimization, BF16 dense gradient reduce-scatter, asynchronous gradient reduction, a custom weighted AscendC collective path, and AscendC GDN kernels. `variant.json` records the full implementation choices used in the accepted run.
 
 ## Reproduction notes
 

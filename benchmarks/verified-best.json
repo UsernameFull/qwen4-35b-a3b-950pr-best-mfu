@@ -18,24 +18,26 @@
     "reference_tflops_per_device": 425
   },
   "best": {
+    "run": "dense_rs_bf16_l2.d6785fc7-2be4-4a3f-ae18-38708afdbbfd",
+    "tokens_per_second": 31307.217610789692,
+    "mfu_percent": 19.27031634334266,
+    "max_relative_loss_difference_percent_steps_6_30": 0.05888679840069242,
+    "peak_physical_hbm_mib": 86251,
+    "peak_physical_hbm_gib": 84.2294921875,
+    "physical_hbm_samples": 46,
+    "physical_hbm_sample_errors": 0
+  },
+  "previous_best": {
+    "source_fingerprint": "6e912e2ae180d59416af52b9a2a5b608f15404092e039ec1906aa79c9d6a3f50",
     "run": "weighted21_l4_holdout_retry.372303c8-66b8-47ae-9146-3403c7ced305",
     "tokens_per_second": 30820.982851210425,
-    "mfu_percent": 18.971027605815493,
-    "max_relative_loss_difference_percent_steps_6_30": 0.07370432122127549,
-    "peak_physical_hbm_mib": 87167,
-    "peak_physical_hbm_gib": 85.1240234375
-  },
-  "repeat": {
-    "run": "repeat.99651df0-33cf-4bfa-8d3b-ed943ac59f9a",
-    "tokens_per_second": 30787.47919989947,
-    "mfu_percent": 18.950405333742463,
-    "max_relative_loss_difference_percent_steps_6_30": 0.06683722558498047
+    "mfu_percent": 18.971027605815493
   },
   "acceptance_limits": {
     "max_relative_loss_difference_percent": 1.0,
     "max_physical_hbm_gib_per_device": 96
   },
   "source": {
-    "rsi_fingerprint": "6e912e2ae180d59416af52b9a2a5b608f15404092e039ec1906aa79c9d6a3f50"
+    "rsi_fingerprint": "845427cd872118e07d63d682b20acd2d2796265d30a6abf8f7365f2e28e04247"
   }
 }

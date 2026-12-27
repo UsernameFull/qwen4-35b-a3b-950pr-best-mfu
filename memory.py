@@ -33,9 +33,11 @@ class FlatBucket:
         grads = [p.grad for p in self.params]
         if any(g is None for g in grads):
             raise RuntimeError("Missing dense gradient")
+        if any(g.dtype != torch.bfloat16 for g in grads):
+            raise TypeError("BF16 dense reduce-scatter requires BF16 parameter gradients")
         packed = (torch.cat([g.reshape(-1) for g in grads]) if len(grads) > 1
-                  else grads[0].reshape(-1)).float()
-        out = packed.new_empty(self.size)
+                  else grads[0].reshape(-1))
+        out = torch.empty(self.size, dtype=torch.bfloat16, device=packed.device)
         work = dist.reduce_scatter_tensor(out, packed, group=group, async_op=True)
         self.launched += 1
         for p in self.params:
@@ -46,7 +48,7 @@ class FlatBucket:
     def retire(self, pending):
         work, packed, out = pending
         work.wait()
-        self.local[0].grad = out.mul_(1. / self.width).to(self.local[0].dtype)
+        self.local[0].grad = out.float().mul_(1. / self.width).to(self.local[0].dtype)
         self.reduced += 1
 
     def reduce(self):
@@ -62,8 +64,9 @@ class FlatBucket:
 class AsyncDense:
     """Use one extra HCCL group with a fixed rank-independent reduction order.
 
-    Gradients are released after enqueuing the FP32 reduction. At most depth
-    full FP32 buckets remain referenced while the backward graph continues.
+    Gradients are released after enqueuing the BF16 reduction. At most depth
+    pairs of full BF16 input/output buckets remain referenced while backward
+    continues.
     The output projection has a manual weight gradient, so it must use the
     independent vocabulary shards when overlap is enabled.
     """

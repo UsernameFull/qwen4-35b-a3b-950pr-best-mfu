@@ -20,30 +20,14 @@
     "flops_per_token": 20927786168,
     "reference_tflops_per_device": 425
   },
-  "verified_best_1000_step": {
-    "run": "ple-inplace-4m-gdn4-1000.94af767a-91b7-4997-9d91-7428cf7207fb",
-    "training_run_id": "ab6c74cc-501e-4683-9642-04ac9d01841a",
-    "tokens_per_second": 30882.050542660243,
-    "mfu_percent": 19.008616181945943,
-    "measured_tokens": 1638400,
-    "measured_seconds": 53.053471878,
-    "mean_relative_loss_error_percent": 0.015941635486317808,
-    "max_relative_loss_error_percent": 0.06985015999338935,
-    "p95_relative_loss_error_percent": 0.04162186993363731,
-    "accuracy_passed": true,
-    "optimizer_steps": 1000,
-    "physical_peak_hbm_mib": 94392,
-    "physical_peak_hbm_gib": 92.1796875,
-    "physical_hbm_limit_mib": 98304,
-    "physical_hbm_passed": true
-  },
   "screen_100_step": {
-    "run": "ple-inplace-4m-100.0a45ed62-3ad5-4a18-96da-e6b30f07d8af",
-    "tokens_per_second": 30812.157274006462,
-    "mfu_percent": 18.965595258976265,
-    "mean_relative_loss_error_percent": 0.019885445730088543,
+    "run": "gdn18-cache-inplace-100.2743820a-61dc-4b39-bb90-09165c7a44d8",
+    "tokens_per_second": 31019.736170101576,
+    "mfu_percent": 19.093364869284144,
+    "mean_relative_loss_error_percent": 0.017183556229156308,
     "accuracy_limit_percent": 0.1,
-    "physical_peak_hbm_mib": 83911
+    "physical_peak_hbm_mib": 86341,
+    "physical_hbm_passed": true
   },
   "previous_35_step_best_mfu": {
     "run": "dense_rs_bf16_l2.d6785fc7-2be4-4a3f-ae18-38708afdbbfd",
@@ -63,16 +47,82 @@
     "reference_loss_sha256": "adc1e0f84156054ee321f82a0fac069938fadb40640d7251b724b9445fa2e8ab"
   },
   "source": {
-    "rsi_fingerprint": "7f0f3851ea0eef61b68f07e541683464f6825cb16380583e2f9a4696203f143a"
+    "rsi_fingerprint": "0c269811318270cde61df855f1d663e0ef68b35a35aeb325e6071bc54215f3fe",
+    "run_evidence_sha256": "4ce31812fca0bd22dca97d6a7b8e6104e3487f09474bb632f98a238ea0fc6a4d"
   },
   "implementation": {
     "gdn_cache_layers": [
       0,
-      2,
+      1,
       4,
-      6
+      5,
+      6,
+      8,
+      9,
+      12,
+      13,
+      14,
+      16,
+      17,
+      20,
+      21,
+      24,
+      25,
+      26,
+      28
     ],
+    "gdn_cache_mib": 9216,
     "ple_chunk_rows": 4000000,
     "ple_chunk_lookup": "in-place index_copy_"
+  },
+  "previous_verified_best_1000_step": {
+    "run": "ple-inplace-4m-gdn4-1000.94af767a-91b7-4997-9d91-7428cf7207fb",
+    "training_run_id": "ab6c74cc-501e-4683-9642-04ac9d01841a",
+    "tokens_per_second": 30882.050542660243,
+    "mfu_percent": 19.008616181945943,
+    "measured_tokens": 1638400,
+    "measured_seconds": 53.053471878,
+    "mean_relative_loss_error_percent": 0.015941635486317808,
+    "max_relative_loss_error_percent": 0.06985015999338935,
+    "p95_relative_loss_error_percent": 0.04162186993363731,
+    "accuracy_passed": true,
+    "optimizer_steps": 1000,
+    "physical_peak_hbm_mib": 94392,
+    "physical_peak_hbm_gib": 92.1796875,
+    "physical_hbm_limit_mib": 98304,
+    "physical_hbm_passed": true
+  },
+  "verified_best_1000_step": {
+    "run": "gdn18-cache-inplace-1000.2d1e1066-dbbb-4146-a79b-78262334396c",
+    "training_run_id": "891eaa0f-c97e-48fc-8fc8-a6ac6450e6e0",
+    "tokens_per_second": 30928.793102307664,
+    "mfu_percent": 19.037387308217887,
+    "measured_tokens": 204800,
+    "measured_seconds": 52.973292381,
+    "mean_training_loss": 2.0484936516284944,
+    "mean_reference_loss": 2.048454645514488,
+    "mean_relative_loss_error_percent": 0.015555887538217463,
+    "max_relative_loss_error_percent": 0.09441330251307135,
+    "p95_relative_loss_error_percent": 0.03733679448861689,
+    "accuracy_passed": true,
+    "optimizer_steps": 1000,
+    "physical_peak_hbm_mib": 97702,
+    "physical_peak_hbm_gib": 95.412109375,
+    "physical_peak_hbm_by_device_mib": [
+      90802,
+      91058,
+      90780,
+      91866,
+      97482,
+      97559,
+      97122,
+      97702
+    ],
+    "physical_hbm_limit_mib": 98304,
+    "physical_hbm_margin_mib": 602,
+    "physical_hbm_samples": 1780,
+    "physical_hbm_sample_errors": 0,
+    "physical_hbm_passed": true,
+    "acceptance_status": "passed_local_cpu_verification"
   }
 }

@@ -1,8 +1,8 @@
 # Qwen4-35B-A3B on Ascend 950PR
 
-This branch contains the GDN4 plus in-place PLE lookup source snapshot that completed the 1000-step acceptance run on eight Ascend 950PR devices.
+This branch contains the 18-layer GDN checkpoint-cache and in-place PLE lookup source snapshot that passed the 1,000-step BF16 replay acceptance on eight Ascend 950PR devices.
 
-## Verified 1000-step result
+## Verified 1,000-step result
 
 | Metric | Result |
 | --- | ---: |
@@ -11,20 +11,24 @@ This branch contains the GDN4 plus in-place PLE lookup source snapshot that comp
 | Precision | BF16 |
 | Optimizer updates | 1,000 |
 | MFU measurement window | Steps 6 to 30, after five warmup steps |
-| Throughput | 30,882.05 tokens/s |
-| MFU | 19.0086% |
-| Mean relative loss error vs FSDPTraining replay | 0.015942% |
-| Maximum per-step relative loss error | 0.069850% |
-| Peak physical HBM | 94,392 MiB, about 92.18 GiB |
-| Acceptance limits | Mean relative loss error at most 1%, physical HBM at most 96 GiB per device |
+| Throughput | 30,928.79 tokens/s |
+| MFU | 19.0374% |
+| Mean training loss | 2.048494 |
+| FSDPTraining reference mean loss | 2.048455 |
+| Mean relative loss error | 0.015556% |
+| Maximum per-step relative loss error | 0.094413% |
+| 95th percentile per-step relative loss error | 0.037337% |
+| Maximum physical HBM | 97,702 MiB, about 95.41 GiB |
+| HBM limit | 98,304 MiB, or 96 GiB per device |
+| Margin to HBM limit | 602 MiB |
 
-The independent RSI CPU verifier passed all 1,000 recorded losses and optimizer updates. The input order and FSDPTraining reference loss curve were checked against their pinned SHA-256 digests. Physical HBM sampling reported no sample errors. The accepted run, full precision metrics, and source fingerprint are recorded in [`benchmarks/verified-best.json`](benchmarks/verified-best.json).
+The CPU verifier passed all 1,000 recorded losses and optimizer updates against the sealed FSDPTraining replay curve. The input order and reference loss curve were checked against their pinned SHA-256 digests. Physical HBM sampling collected 1,780 samples with no sampling errors. Per-device peak samples and the source fingerprint are recorded in [`benchmarks/verified-best.json`](benchmarks/verified-best.json).
 
-The implementation uses 4-million-row PLE chunks with in-place `index_copy_` lookup and GDN checkpoint caching on layers 0, 2, 4, and 6. `variant.json` records the complete implementation settings used for this result.
+The implementation retains GDN checkpoint state on decoder layers 0, 1, 4, 5, 6, 8, 9, 12, 13, 14, 16, 17, 20, 21, 24, 25, 26, and 28. PLE lookup uses 4-million-row chunks and in-place `index_copy_`. `variant.json` records the complete settings used by the run.
 
 ## MFU context
 
-The prior 35-step snapshot measured 19.2703% MFU and 31,307.22 tokens/s. Its benchmark record remains in `benchmarks/verified-best.json` under `previous_35_step_best_mfu`. The GDN4 plus in-place PLE result above is the highest-MFU source in this repository branch with a completed 1,000-step acceptance run.
+The prior accepted 1,000-step snapshot used four GDN cache layers and measured 19.0086% MFU. Its metrics are retained in the benchmark record. A 100-step screen of the current source measured 19.0934% MFU and 31,019.74 tokens/s. The full 1,000-step run measured 19.0374% MFU and is the best accepted 1,000-step source in this branch.
 
 ## Reproduction notes
 

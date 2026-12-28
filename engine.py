@@ -39,6 +39,7 @@ def train(options, req, batches, meter, checkpoint, dest):
         kernels.load(dest/"aiv")
         if guard is not None:
             guard.check()
+    options = dict(options, train_steps=len(batches))
     model = build(checkpoint, rank, world, device, options)
     adam = ShardedAdam(model, rank, world, options)
     flush = (5 + options.get("profile_active", 2),) if options.get("profile") else ()
@@ -180,6 +181,7 @@ def train(options, req, batches, meter, checkpoint, dest):
     if options.get("ple_compact"):
         owner, = [m._compact_ple for m in model.modules() if hasattr(m, "_compact_ple")]
         assert 0 < owner.count <= len(owner.row)
+        print("PLE_COMPACT", rank, owner.count, len(owner.row), flush=True)
         (dest / f"ple-{rank}.json").write_text(json.dumps(dict(
             used=owner.count, capacity=len(owner.row), full_rows=len(owner.slot))))
     if options.get("lowp"):

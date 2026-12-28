@@ -40,7 +40,7 @@ class Bucket:
 class ShardedAdam:
     def __init__(self, model, rank, world, options):
         self.world = world
-        self.experts, self.vocab, self.buckets, self.unused = [], [], [], []
+        self.experts, self.vocab, self.ple_delayed, self.buckets, self.unused = [], [], [], [], []
         bucket_cls = Bucket
         if options.get("flat_dense"):
             from memory import FlatBucket
@@ -54,7 +54,10 @@ class ShardedAdam:
                 self.experts.append(p)
             elif (kind(name) == "vocab" or
                   (name == "lm_head.weight" and getattr(model.lm_head, "_vocab_parallel", False))):
-                self.vocab.append(p)
+                if "ngram_embedding._compact_ple_extra." in name:
+                    self.ple_delayed.append(p)
+                else:
+                    self.vocab.append(p)
             elif ".self_attn.indexer." in name:
                 # Top-k indices carry no gradient in this PT objective.
                 self.unused.append(p)
@@ -86,6 +89,7 @@ class ShardedAdam:
             assert len(self.experts) == len(self.pair.local)
             self.experts = self.pair.local
         self.trainable = [p for b in self.buckets for p in b.local] + self.experts + self.vocab
+        self._active_ple_delayed = set()
         self.adam_fused = options.get("adam_fused", False)
         if self.adam_fused:
             from update import ExpertAdamW
@@ -121,6 +125,26 @@ class ShardedAdam:
             self.pair.finish_backward()
         if events:
             events.mark("reduce")
+        # A later PLE chunk contains only rows first encountered after its
+        # boundary. Keep it out of AdamW until it receives a real gradient,
+        # then initialize zero moments at the current global update so the
+        # bias correction matches all preceding zero-gradient updates.
+        for p in self.ple_delayed:
+            if p.grad is None or id(p) in self._active_ple_delayed:
+                continue
+            if len(self.opt.param_groups) != 1:
+                raise RuntimeError("Expected one AdamW parameter group for delayed PLE chunks")
+            self.opt.param_groups[0]["params"].append(p)
+            if self.adam_fused:
+                self.opt.native.append(p)
+                self.opt._ids = self.opt._ids + (id(p),)
+            self.opt.state[p] = {
+                "step": torch.tensor(float(self.steps), dtype=torch.float32, device=p.device),
+                "exp_avg": torch.zeros_like(p),
+                "exp_avg_sq": torch.zeros_like(p),
+            }
+            self.trainable.append(p)
+            self._active_ple_delayed.add(id(p))
         grads = [p.grad for p in self.trainable]
         assert all(g is not None for g in grads)
         components = torch.stack(torch._foreach_norm(grads, 2)).float()

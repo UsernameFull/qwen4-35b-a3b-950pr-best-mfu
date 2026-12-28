@@ -61,7 +61,8 @@ class TextPT(nn.Module):
                 if options.get("ple_compact"):
                     import ple
                     ple.install(table, dist.get_rank(), world, ng.head_offsets, ng.head_vocab_sizes,
-                                steps=35, cache_route=options.get("ple_cache", True))
+                                steps=int(options.get("train_steps", 35)),
+                                cache_route=options.get("ple_cache", True))
                 else:
                     table._vp_output_dtype = None
                     table._vp_gradient_divide_factor = float(world)

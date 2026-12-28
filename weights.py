@@ -12,7 +12,7 @@ from safetensors import safe_open
 def kind(key):
     if ".mlp.experts." in key:
         return "expert"
-    if ".ngram_embedding.weight" in key:
+    if ".ngram_embedding." in key:
         return "vocab"
     return "dense"
 

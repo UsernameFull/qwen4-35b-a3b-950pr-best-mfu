@@ -64,9 +64,11 @@ class Owner:
         # CPU maps need ~112 MiB per owner for Qwen4, no device hash table.
         self.slot = np.full(source.size(0), -1, dtype=np.int32)
         self.row = np.empty(slots, dtype=np.int64)
+        self.weights = None
+        self.chunk_rows = None
 
     @torch.no_grad()
-    def map_rows(self, weight, received):
+    def map_rows(self, received):
         # One extra D2H synchronization (~1 MiB of int64 IDs). Keep row
         # addresses int64, the original owner shard exceeds 2**31 elements.
         ids = received.detach().cpu().numpy()
@@ -80,21 +82,29 @@ class Owner:
             end = start + new.size
             if end > self.row.size:
                 raise RuntimeError("PLE capacity exceeded. Increase steps or tokens at install.")
-            src = torch.from_numpy(new).to(weight.device, non_blocking=True)
-            # Same lookup kernel as the reference, no flattened int32 offsets.
-            weight[start:end].copy_(F.embedding(src, self.source))
+            src = torch.from_numpy(new).to(self.source.device, non_blocking=True)
+            # Keep each parameter below the NPU backend's int32 element-index
+            # boundary while preserving one logical packed row sequence.
+            cursor = start
+            while cursor < end:
+                part = cursor // self.chunk_rows
+                base = part * self.chunk_rows
+                part_end = min(end, base + self.weights[part].size(0))
+                self.weights[part][cursor - base:part_end - base].copy_(
+                    F.embedding(src[cursor - start:part_end - start], self.source))
+                cursor = part_end
             self.row[start:end] = new
             self.slot[new] = np.arange(start, end, dtype=np.int32)
             mapped[missing] = self.slot[ids[missing]]
             self.count = end
-        return torch.from_numpy(mapped.astype(np.int64)).to(weight.device, non_blocking=True)
+        return torch.from_numpy(mapped.astype(np.int64)).to(self.source.device, non_blocking=True)
 
     @torch.no_grad()
     def route(self, weight, ids):
         """Keep BF16 duplicate contributions in the original VP receive order."""
         flat = ids.reshape(-1).long()
         if self.world == 1:
-            return self.map_rows(weight, flat), None, None, None
+            return self.map_rows(flat), None, None, None
         width = self.source.size(0)
         owners = torch.div(flat, width, rounding_mode="floor")
         # Owner keys and this permutation fit FP32, full vocabulary IDs do not.
@@ -113,7 +123,7 @@ class Owner:
         incoming = flat.new_empty(sum(recv))
         dist.all_to_all_single(incoming, local, recv, send)
         inverse = torch.argsort(order.float() if flat.device.type == "npu" else order)
-        return self.map_rows(weight, incoming), inverse, send, recv
+        return self.map_rows(incoming), inverse, send, recv
 
     def lookup(self, table, ids):
         replay = torch._C._current_graph_task_id() != -1
@@ -128,7 +138,18 @@ class Owner:
             if self.cache_route:
                 self.cached = (ids.detach().clone(), route)
         mapped, inverse, send, recv = route
-        values = F.embedding(mapped, table.weight)
+        if len(self.weights) == 1:
+            values = F.embedding(mapped, self.weights[0])
+        else:
+            values = self.weights[0].new_empty((mapped.numel(), table.embedding_dim))
+            active = min(len(self.weights), (self.count + self.chunk_rows - 1) // self.chunk_rows)
+            for part, weight in enumerate(self.weights[:active]):
+                base = part * self.chunk_rows
+                mask = (mapped >= base) & (mapped < base + weight.size(0))
+                indices = torch.nonzero(mask, as_tuple=False).flatten()
+                if indices.numel():
+                    rows = mapped.index_select(0, indices) - base
+                    values.index_copy_(0, indices, F.embedding(rows, weight))
         if self.world > 1:
             values = _ReturnRows.apply(values, send, recv, table._vp_gradient_divide_factor)
             values = values[inverse]
@@ -145,21 +166,45 @@ def expand(table, tensor=None):
     owner = table._compact_ple
     if tensor is None:
         result = owner.source.to("cpu", copy=True)
-        tensor = table.weight
+        weights = owner.weights
     else:
-        if tensor.shape != table.weight.shape:
-            raise ValueError("Expected a packed PLE tensor")
-        result = torch.zeros(owner.source.shape, dtype=tensor.dtype, device="cpu")
-    rows = torch.from_numpy(owner.row[:owner.count])
-    result.index_copy_(0, rows, tensor[:owner.count].cpu())
+        if isinstance(tensor, (list, tuple)):
+            weights = tensor
+            if len(weights) != len(owner.weights) or any(
+                    a.shape != b.shape for a, b in zip(weights, owner.weights, strict=True)):
+                raise ValueError("Expected packed PLE tensors with matching chunk shapes")
+            dtype = weights[0].dtype
+        else:
+            if len(owner.weights) != 1 or tensor.shape != table.weight.shape:
+                raise ValueError("Expected a packed PLE tensor matching the installed chunks")
+            weights, dtype = [tensor], tensor.dtype
+        result = torch.zeros(owner.source.shape, dtype=dtype, device="cpu")
+    for part, weight in enumerate(weights):
+        start = part * owner.chunk_rows
+        count = max(0, min(owner.count - start, weight.size(0)))
+        if count:
+            rows = torch.from_numpy(owner.row[start:start + count])
+            result.index_copy_(0, rows, weight[:count].cpu())
     return result
 
 
 def _export(table, state, prefix, metadata):
     state[prefix + "weight"] = expand(table)
+    extra_prefix = prefix + "_compact_ple_extra."
+    for key in tuple(state):
+        if key.startswith(extra_prefix):
+            del state[key]
 
 
 @torch.no_grad()
+def chunk_rows(embedding_dim, preferred_rows=4_000_000):
+    """Keep one active PLE lookup region under the backend int32 offset limit."""
+    if (type(embedding_dim) is not int or embedding_dim < 1 or
+            type(preferred_rows) is not int or preferred_rows < 1):
+        raise ValueError("PLE embedding dimension and preferred rows must be positive integers")
+    return min(preferred_rows, max(1, ((1 << 31) - 1) // embedding_dim))
+
+
 def install(table, rank, world, head_offsets, head_sizes, steps=35, tokens=65536, cache_route=True):
     """Install on the existing local shard. Keep its original parameter name."""
     if (not 0 <= rank < world or table.weight.size(0) * world != table.num_embeddings
@@ -170,10 +215,17 @@ def install(table, rank, world, head_offsets, head_sizes, steps=35, tokens=65536
     if world > 1 and (dist.get_rank() != rank or dist.get_world_size() != world):
         raise ValueError("PLE ownership must match the default process group")
     slots = capacity(table.weight.size(0), rank, head_offsets, head_sizes, steps, tokens)
-    if slots < 1 or slots * table.embedding_dim >= 2**31:
+    if slots < 1:
         raise ValueError("Invalid packed PLE size for this finite training window")
     owner = Owner(table.weight, slots, rank, world, cache_route)
-    table.weight = nn.Parameter(owner.source.new_zeros(slots, table.embedding_dim))
+    rows_per_chunk = chunk_rows(table.embedding_dim)
+    owner.chunk_rows = rows_per_chunk
+    sizes = [min(rows_per_chunk, slots - start) for start in range(0, slots, rows_per_chunk)]
+    chunks = [nn.Parameter(owner.source.new_zeros(rows, table.embedding_dim)) for rows in sizes]
+    table.weight = chunks[0]
+    if len(chunks) > 1:
+        table.add_module("_compact_ple_extra", nn.ParameterList(chunks[1:]))
+    owner.weights = chunks
     table._compact_ple = owner
     table._vp_gradient_divide_factor = float(world)
     table.forward = MethodType(_forward, table)
